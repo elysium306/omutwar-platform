@@ -1,0 +1,61 @@
+name: Terraform Multi-Region Apply
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  apply:
+    name: Apply Terraform (manual dispatch)
+    runs-on: ubuntu-latest
+    environment: infra-apply
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC assume role)
+        uses: aws-actions/configure-aws-credentials@v2
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/omutwar-ci-role
+          aws-region: ${{ secrets.TF_REGION }}
+
+      - name: Package Lambdas
+        run: |
+          chmod +x scripts/package-etl-lambda.sh scripts/package-ml-lambda.sh || true
+          ./scripts/package-etl-lambda.sh
+          ./scripts/package-ml-lambda.sh
+
+      - name: Upload Lambda artifacts to S3
+        run: |
+          aws s3 cp services/etl/etl_package.zip s3://${{ secrets.LAMBDA_ARTIFACTS_BUCKET }}/lambda/etl/etl_package.zip --acl bucket-owner-full-control
+          aws s3 cp services/ml/ml_package.zip s3://${{ secrets.LAMBDA_ARTIFACTS_BUCKET }}/lambda/ml/ml_package.zip --acl bucket-owner-full-control
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v2
+        with:
+          terraform_version: 1.6.0
+
+      - name: Terraform Init
+        run: |
+          cd infrastructure/terraform/environments/multi-region
+          terraform init -input=false \
+            -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}" \
+            -backend-config="key=${{ secrets.TF_STATE_KEY }}" \
+            -backend-config="dynamodb_table=${{ secrets.TF_DYNAMODB_TABLE }}" \
+            -backend-config="region=${{ secrets.TF_REGION }}"
+
+      - name: Terraform Plan
+        run: |
+          cd infrastructure/terraform/environments/multi-region
+          terraform plan -out=plan.tfplan
+
+      - name: Upload plan artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-plan
+          path: infrastructure/terraform/environments/multi-region/plan.tfplan
+
+      - name: Terraform Apply
+        if: github.event.inputs.auto_approve == 'true'
+        run: |
+          cd infrastructure/terraform/environments/multi-region
+          terraform apply -auto-approve plan.tfplan

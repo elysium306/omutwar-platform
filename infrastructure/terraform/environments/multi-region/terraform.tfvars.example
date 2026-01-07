@@ -1,0 +1,20 @@
+# Example terraform.tfvars for multi-region environment
+
+project = "omutwar"
+
+# Optional values consumed by your modules
+zone_id = "ZXXXXXXXXXXXX"
+
+# Example record name to create pointing at regional ALBs
+# record_name = "api.example.com"
+
+# Budget examples
+# budget_email_recipients = ["ops@example.com"]
+
+# These are used by CI to populate backend config - keep secrets out of this file
+# TF_STATE_BUCKET = "my-tfstate-bucket"
+# TF_STATE_KEY = "multi-region/terraform.tfstate"
+# TF_DYNAMODB_TABLE = "my-tf-lock-table"
+
+# S3 bucket where CI uploads lambda artifacts. Set this in CI secrets and/or terraform vars.
+# lambda_artifacts_bucket = "my-lambda-artifacts-bucket"

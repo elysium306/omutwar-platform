@@ -1,0 +1,21 @@
+name: Lint docs (Markdown + YAML)
+
+on:
+    pull_request:
+    push:
+        branches: [main]
+
+jobs:
+    lint:
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v4
+
+            - name: Run Super-Linter (markdown + yaml)
+              uses: github/super-linter@v4
+              env:
+                  VALIDATE_MARKDOWN: true
+                  VALIDATE_YAML: true
+                  DEFAULT_BRANCH: main
+                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

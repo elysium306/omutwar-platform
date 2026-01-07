@@ -1,0 +1,15 @@
+openapi: '3.0.0'
+info:
+    title: Omutwar Platform API
+    version: 0.1.0
+    description: API surface for the Omutwar Platform portfolio — health, ETL status, and QA results.
+
+servers:
+    - url: https://api.omutwar.com
+      description: Production API
+    - url: https://api.eu.omutwar.com
+      description: EU secondary region
+    - url: http://localhost:8000
+      description: Local development
+
+paths: {}

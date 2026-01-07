@@ -1,0 +1,61 @@
+name: Terraform Multi-Region Plan
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'infrastructure/terraform/**'
+      - '.github/workflows/**'
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    env:
+      TF_WORKING_DIR: infrastructure/terraform/environments/multi-region
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v2
+        with:
+          terraform_wrapper: false
+          terraform_version: 1.5.7
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v2
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.TF_REGION }}
+
+      - name: Package Lambdas
+        run: |
+          chmod +x scripts/package-etl-lambda.sh scripts/package-ml-lambda.sh || true
+          ./scripts/package-etl-lambda.sh
+          ./scripts/package-ml-lambda.sh
+
+      - name: Upload Lambda artifacts to S3
+        run: |
+          aws s3 cp services/etl/etl_package.zip s3://${{ secrets.LAMBDA_ARTIFACTS_BUCKET }}/lambda/etl/etl_package.zip --acl bucket-owner-full-control || true
+          aws s3 cp services/ml/ml_package.zip s3://${{ secrets.LAMBDA_ARTIFACTS_BUCKET }}/lambda/ml/ml_package.zip --acl bucket-owner-full-control || true
+
+      - name: Terraform Init
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: |
+          terraform init \
+            -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}" \
+            -backend-config="key=${{ secrets.TF_STATE_KEY }}" \
+            -backend-config="region=${{ secrets.TF_REGION }}" \
+            -backend-config="dynamodb_table=${{ secrets.TF_DYNAMODB_TABLE }}"
+
+      - name: Terraform Format Check
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Validate
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: terraform validate -no-color
+
+      - name: Terraform Plan
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: terraform plan -no-color -input=false

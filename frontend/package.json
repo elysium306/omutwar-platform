@@ -1,0 +1,11 @@
+{
+	"name": "omutwar-frontend",
+	"version": "0.1.0",
+	"private": true,
+	"scripts": {
+		"start": "vite",
+		"build": "vite build",
+		"test": "echo \"Run Playwright tests\""
+	},
+	"devDependencies": {}
+}

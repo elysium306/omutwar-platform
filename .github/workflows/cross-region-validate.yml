@@ -1,0 +1,52 @@
+name: Cross-Region Validation
+
+on:
+  workflow_dispatch: {}
+  workflow_run:
+    workflows: ["Terraform Multi-Region Apply"]
+    types: [completed]
+
+jobs:
+  validate:
+    name: Cross-region validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v2
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v2
+        with:
+          terraform_version: 1.6.0
+
+      - name: Terraform Output (JSON)
+        id: tfout
+        run: |
+          cd infrastructure/terraform/environments/multi-region
+          terraform init -input=false \
+            -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}" \
+            -backend-config="key=${{ secrets.TF_STATE_KEY }}" \
+            -backend-config="dynamodb_table=${{ secrets.TF_DYNAMODB_TABLE }}" \
+            -backend-config="region=${{ secrets.TF_REGION }}"
+          terraform output -json > tf_outputs.json
+          cat tf_outputs.json
+
+      - name: Parse ALB endpoints
+        id: parse
+        run: |
+          jq -r '.us_east_alb.value' infrastructure/terraform/environments/multi-region/tf_outputs.json > use1.txt || true
+          jq -r '.eu_west_alb.value' infrastructure/terraform/environments/multi-region/tf_outputs.json > euw1.txt || true
+          echo "USE1=$(cat use1.txt)" >> $GITHUB_ENV
+          echo "EUW1=$(cat euw1.txt)" >> $GITHUB_ENV
+
+      - name: Run cross-region validate
+        run: |
+          chmod +x scripts/cross-region-validate.sh
+          ./scripts/cross-region-validate.sh "https://${USE1}" "https://${EUW1}"
