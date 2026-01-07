@@ -1,0 +1,214 @@
+openapi: '3.0.0'
+info:
+    title: Omutwar Platform API
+    version: 0.1.0
+    description: |
+        API surface for the Omutwar Platform portfolio — health, ETL status, and QA results.
+
+servers:
+    - url: https://api.omutwar.com
+      description: Production API (omutwar.com)
+    - url: https://api.eu.omutwar.com
+      description: EU secondary region
+    - url: http://localhost:8000
+      description: Local development
+
+components:
+    securitySchemes:
+        ApiKeyAuth:
+            type: apiKey
+            in: header
+            name: x-api-key
+            description: Use a rotated API key for service-to-service calls.
+        BearerAuth:
+            type: http
+            scheme: bearer
+            bearerFormat: JWT
+    schemas:
+        HealthResponse:
+            type: object
+            properties:
+                status:
+                    type: string
+                    example: ok
+                uptime_seconds:
+                    type: number
+                    example: 12345.67
+        ETLStatusResponse:
+            type: object
+            properties:
+                pipeline:
+                    type: string
+                    example: daily-ingest
+                status:
+                    type: string
+                    enum: [running, failed, succeeded, unknown]
+                    example: succeeded
+                last_run:
+                    type: string
+                    format: date-time
+                    example: 2025-12-31T23:59:59Z
+        QAResultsResponse:
+            type: object
+            properties:
+                tests_run:
+                    type: integer
+                    example: 120
+                failures:
+                    type: integer
+                    example: 0
+                last_run:
+                    type: string
+                    format: date-time
+                    example: 2025-12-31T23:00:00Z
+        Error:
+            type: object
+            properties:
+                code:
+                    type: integer
+                    example: 500
+                message:
+                    type: string
+                    example: Internal server error
+        RateLimit:
+            type: object
+            properties:
+                limit:
+                    type: integer
+                remaining:
+                    type: integer
+                reset:
+                    type: integer
+
+security:
+    - ApiKeyAuth: []
+
+paths:
+    /health:
+        get:
+            summary: Health check
+            description: Returns service health and uptime information.
+            responses:
+                '200':
+                    description: Service is healthy
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/HealthResponse'
+                '500':
+                    description: Server error
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+
+    /etl/run:
+        post:
+            summary: Trigger ETL run
+            description: Enqueue a run for an ETL pipeline. Use `pipeline` in body.
+            security:
+                - ApiKeyAuth: []
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            properties:
+                                pipeline:
+                                    type: string
+                            required: [pipeline]
+                        examples:
+                            trigger:
+                                value:
+                                    pipeline: daily-ingest
+            responses:
+                '202':
+                    description: Accepted; run enqueued
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    pipeline:
+                                        type: string
+                                    run_id:
+                                        type: string
+                            examples:
+                                accepted:
+                                    value:
+                                        pipeline: daily-ingest
+                                        run_id: run-20250101000000
+                '400':
+                    description: Bad request
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Error'
+
+    /etl/status:
+        get:
+            summary: ETL pipeline status
+            description: Returns the current status for named ETL pipelines.
+            security:
+                - ApiKeyAuth: []
+            parameters:
+                - name: pipeline
+                  in: query
+                  required: false
+                  schema:
+                      type: string
+                  description: Filter by pipeline name
+            responses:
+                '200':
+                    description: ETL status
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ETLStatusResponse'
+                '401':
+                    description: Unauthorized
+                '429':
+                    description: Rate limited
+                    headers:
+                        X-RateLimit-Limit:
+                            description: The rate limit ceiling for this endpoint
+                            schema:
+                                type: integer
+                        X-RateLimit-Remaining:
+                            description: The number of requests left for the time window
+                            schema:
+                                type: integer
+                        X-RateLimit-Reset:
+                            description: Time at which the rate limit resets (epoch seconds)
+                            schema:
+                                type: integer
+
+    /qa/results:
+        get:
+            summary: QA/Test results
+            description: Returns latest QA/test run summary for the system.
+            responses:
+                '200':
+                    description: QA results
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/QAResultsResponse'
+                '401':
+                    description: Unauthorized
+                '429':
+                    description: Rate limited
+                    headers:
+                        X-RateLimit-Limit:
+                            description: The rate limit ceiling for this endpoint
+                            schema:
+                                type: integer
+                        X-RateLimit-Remaining:
+                            description: The number of requests left for the time window
+                            schema:
+                                type: integer
+                        X-RateLimit-Reset:
+                            description: Time at which the rate limit resets (epoch seconds)
+                            schema:
+                                type: integer

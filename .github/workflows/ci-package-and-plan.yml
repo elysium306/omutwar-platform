@@ -14,51 +14,51 @@ jobs:
         env:
             TF_WORKING_DIR: infrastructure/terraform/environments/multi-region
             AWS_ROLE_TO_ASSUME: ${{ secrets.AWS_ROLE_TO_ASSUME }}
-            steps:
-                - name: Checkout
-                  uses: actions/checkout@v4
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v4
 
-                - name: Configure AWS credentials (OIDC)
-                  if: ${{ env.AWS_ROLE_TO_ASSUME != '' }}
-                  uses: aws-actions/configure-aws-credentials@v2
-                  with:
-                      role-to-assume: ${{ env.AWS_ROLE_TO_ASSUME }}
-                      aws-region: ${{ secrets.TF_REGION }}
+            - name: Configure AWS credentials (OIDC)
+              if: ${{ env.AWS_ROLE_TO_ASSUME != '' }}
+              uses: aws-actions/configure-aws-credentials@v2
+              with:
+                  role-to-assume: ${{ env.AWS_ROLE_TO_ASSUME }}
+                  aws-region: ${{ secrets.TF_REGION }}
 
-                - name: Configure AWS credentials (static keys fallback)
-                  if: ${{ env.AWS_ROLE_TO_ASSUME == '' }}
-                  uses: aws-actions/configure-aws-credentials@v2
-                  with:
-                      aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-                      aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-                      aws-region: ${{ secrets.TF_REGION }}
+            - name: Configure AWS credentials (static keys fallback)
+              if: ${{ env.AWS_ROLE_TO_ASSUME == '' }}
+              uses: aws-actions/configure-aws-credentials@v2
+              with:
+                  aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+                  aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+                  aws-region: ${{ secrets.TF_REGION }}
 
-                - name: Package Lambdas
-                  run: |
-                      chmod +x scripts/package-etl-lambda.sh scripts/package-ml-lambda.sh || true
-                      ./scripts/package-etl-lambda.sh
-                      ./scripts/package-ml-lambda.sh
+            - name: Package Lambdas
+              run: |
+                  chmod +x scripts/package-etl-lambda.sh scripts/package-ml-lambda.sh || true
+                  ./scripts/package-etl-lambda.sh
+                  ./scripts/package-ml-lambda.sh
 
-                - name: Upload Lambda artifacts to S3
-                  run: |
-                      aws s3 cp services/etl/etl_package.zip s3://${{ secrets.LAMBDA_ARTIFACTS_BUCKET }}/lambda/etl/etl_package.zip --acl bucket-owner-full-control
-                      aws s3 cp services/ml/ml_package.zip s3://${{ secrets.LAMBDA_ARTIFACTS_BUCKET }}/lambda/ml/ml_package.zip --acl bucket-owner-full-control
+            - name: Upload Lambda artifacts to S3
+              run: |
+                  aws s3 cp services/etl/etl_package.zip s3://${{ secrets.LAMBDA_ARTIFACTS_BUCKET }}/lambda/etl/etl_package.zip --acl bucket-owner-full-control
+                  aws s3 cp services/ml/ml_package.zip s3://${{ secrets.LAMBDA_ARTIFACTS_BUCKET }}/lambda/ml/ml_package.zip --acl bucket-owner-full-control
 
-                - name: Setup Terraform
-                  uses: hashicorp/setup-terraform@v2
-                  with:
-                      terraform_wrapper: false
-                      terraform_version: 1.6.0
+            - name: Setup Terraform
+              uses: hashicorp/setup-terraform@v2
+              with:
+                  terraform_wrapper: false
+                  terraform_version: 1.6.0
 
-                - name: Terraform Init
-                  working-directory: ${{ env.TF_WORKING_DIR }}
-                  run: |
-                      terraform init \
-                        -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}" \
-                        -backend-config="key=${{ secrets.TF_STATE_KEY }}" \
-                        -backend-config="region=${{ secrets.TF_REGION }}" \
-                        -backend-config="dynamodb_table=${{ secrets.TF_DYNAMODB_TABLE }}"
+            - name: Terraform Init
+              working-directory: ${{ env.TF_WORKING_DIR }}
+              run: |
+                  terraform init \
+                    -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}" \
+                    -backend-config="key=${{ secrets.TF_STATE_KEY }}" \
+                    -backend-config="region=${{ secrets.TF_REGION }}" \
+                    -backend-config="dynamodb_table=${{ secrets.TF_DYNAMODB_TABLE }}"
 
-                - name: Terraform Plan
-                  working-directory: ${{ env.TF_WORKING_DIR }}
-                  run: terraform plan -no-color -input=false
+            - name: Terraform Plan
+              working-directory: ${{ env.TF_WORKING_DIR }}
+              run: terraform plan -no-color -input=false
